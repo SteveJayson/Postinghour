@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>US posting schedule in Philippine time</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef2fb;--card:#fff;--ink:#14213d;--mute:#5b6785;--line:#d8deee;--hero:#14213d;--sun:#ffc857}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0c1224;--card:#151d36;--ink:#eef1fa;--mute:#9ca7c6;--line:#283255;--hero:#1e2a52}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Bricolage Grotesque',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:640px;margin:auto;padding:20px 16px 48px}
+h1{font-size:1.3rem;margin:0 0 14px}
+h2{font-size:1rem;margin:26px 0 8px}
+.hero{background:var(--hero);color:#fff;border-radius:20px;padding:22px}
+.big{font-size:clamp(2.6rem,13vw,4.2rem);font-weight:800;line-height:1.05;color:var(--sun)}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+button,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:6px 14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.row{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-left:6px solid var(--c);border-radius:10px;padding:10px 12px;margin-bottom:6px}
+.row b{min-width:82px}
+.row div{flex:1}
+.row small{display:block;color:var(--mute)}
+.row input{width:22px;height:22px}
+.done,.past{opacity:.45}
+p.note{color:var(--mute);font-size:.9rem}
+</style>
+</head>
+<body>
+<main>
+<h1>When to post for US viewers</h1>
+<section class="hero" aria-live="polite">
+  <div id="nextName">Next post</div>
+  <div class="big" id="nextTime">--:--</div>
+  <div id="nextInfo"></div>
+</section>
+<div class="controls">
+  <span id="filters"></span>
+  <select id="zone" aria-label="US audience time zone">
+    <option value="America/New_York">US Eastern</option>
+    <option value="America/Chicago">US Central</option>
+    <option value="America/Los_Angeles">US Pacific</option>
+  </select>
+</div>
+<div id="list"></div>
+<p class="note">All large times are Philippine time. Daylight saving is handled automatically. These are starting points, so adjust them after checking your own analytics.</p>
+</main>
+<script>
+// Edit your schedule here. Hours are US local time (24h), ordered Sunday to Saturday.
+const PLATFORMS = {
+  TikTok:           {color:'#12b8b0', hours:[9,13,16,17,16,17,17]},
+  Facebook:         {color:'#2d6cdf', hours:[9,21,8,9,9,8,9]},
+  'YouTube Shorts': {color:'#e5383b', hours:[10,19,19,19,19,16,11]}
+};
+const PH = 'Asia/Manila', $ = id => document.getElementById(id);
+let filter = 'All', done = {};
+try { done = JSON.parse(localStorage.getItem('posted')) || {}; $('zone').value = localStorage.getItem('zone') || 'America/New_York'; } catch (e) {}
+const save = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+
+const fmt = (d, tz, o) => new Intl.DateTimeFormat('en-US', {timeZone: tz, ...o}).format(d);
+const time = (d, tz) => fmt(d, tz, {hour:'numeric', minute:'2-digit'});
+const day = (d, tz) => fmt(d, tz, {weekday:'long', month:'short', day:'numeric'});
+const dayKey = (d, tz) => new Intl.DateTimeFormat('en-CA', {timeZone: tz}).format(d);
+
+// Milliseconds that a time zone is ahead of UTC at a given moment
+function offset(ms, tz) {
+  const p = {};
+  new Intl.DateTimeFormat('en-US', {timeZone:tz, hourCycle:'h23', year:'numeric', month:'numeric', day:'numeric', hour:'numeric', minute:'numeric', second:'numeric'})
+    .formatToParts(ms).forEach(x => p[x.type] = +x.value);
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000;
+}
+
+function slots() {
+  const tz = $('zone').value, out = [], now = Date.now();
+  for (let i = -2; i <= 8; i++) {
+    const base = new Date(dayKey(now, tz) + 'T00:00:00Z');
+    base.setUTCDate(base.getUTCDate() + i);
+    for (const [name, p] of Object.entries(PLATFORMS)) {
+      if (filter !== 'All' && filter !== name) continue;
+      const wall = base.getTime() + p.hours[base.getUTCDay()] * 3600000;
+      const at = wall - offset(wall - offset(wall, tz), tz);
+      out.push({name, color: p.color, at, id: name + base.toISOString().slice(0, 10)});
+    }
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
+
+function render() {
+  const tz = $('zone').value, now = Date.now(), all = slots();
+  const next = all.find(s => s.at > now && !done[s.id]);
+  if (next) {
+    const mins = Math.ceil((next.at - now) / 60000);
+    $('nextName').textContent = 'Next: ' + next.name;
+    $('nextTime').textContent = time(next.at, PH);
+    $('nextInfo').textContent = `${day(next.at, PH)}, in ${Math.floor(mins / 60)}h ${mins % 60}m. US viewers see ${fmt(next.at, tz, {weekday:'short'})} ${time(next.at, tz)}.`;
+  }
+  const today = dayKey(now, PH), end = dayKey(now + 6 * 86400000, PH);
+  let html = '', last = '';
+  for (const s of all) {
+    const k = dayKey(s.at, PH);
+    if (k < today || k > end) continue;
+    if (k !== last) { html += `<h2>${k === today ? 'Today, ' : ''}${day(s.at, PH)}</h2>`; last = k; }
+    html += `<label class="row ${done[s.id] ? 'done' : s.at < now ? 'past' : ''}" style="--c:${s.color}">
+      <b>${time(s.at, PH)}</b><div>${s.name}<small>US: ${fmt(s.at, tz, {weekday:'short'})} ${time(s.at, tz)}</small></div>
+      <input type="checkbox" data-id="${s.id}" aria-label="Mark as posted" ${done[s.id] ? 'checked' : ''}></label>`;
+  }
+  $('list').innerHTML = html;
+}
+
+for (const name of ['All', ...Object.keys(PLATFORMS)]) {
+  const b = document.createElement('button');
+  b.textContent = name;
+  b.setAttribute('aria-pressed', name === 'All');
+  b.onclick = () => {
+    filter = name;
+    [...$('filters').children].forEach(x => x.setAttribute('aria-pressed', x === b));
+    render();
+  };
+  $('filters').append(b, ' ');
+}
+$('zone').onchange = () => { save('zone', $('zone').value); render(); };
+$('list').onchange = e => {
+  done[e.target.dataset.id] = e.target.checked;
+  save('posted', JSON.stringify(done));
+  render();
+};
+render();
+setInterval(render, 60000);
+</script>
+</body>
+</html>
