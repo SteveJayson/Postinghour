@@ -37,6 +37,7 @@ p.note{color:var(--mute);font-size:.9rem}
 </section>
 <div class="controls">
   <span id="filters"></span>
+  <select id="month" aria-label="Month to show"><option value="">Next 7 days</option></select>
   <select id="zone" aria-label="US audience time zone">
     <option value="America/New_York">US Eastern</option>
     <option value="America/Chicago">US Central</option>
@@ -71,11 +72,13 @@ function offset(ms, tz) {
   return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000;
 }
 
-function slots() {
-  const tz = $('zone').value, out = [], now = Date.now();
-  for (let i = -2; i <= 8; i++) {
-    const base = new Date(dayKey(now, tz) + 'T00:00:00Z');
-    base.setUTCDate(base.getUTCDate() + i);
+const DAY = 86400000;
+
+// Build posting slots for a run of US calendar dates
+function slots(start, count) {
+  const tz = $('zone').value, out = [];
+  for (let i = 0; i < count; i++) {
+    const base = new Date(start + i * DAY);
     for (const [name, p] of Object.entries(PLATFORMS)) {
       if (filter !== 'All' && filter !== name) continue;
       const wall = base.getTime() + p.hours[base.getUTCDay()] * 3600000;
@@ -87,7 +90,8 @@ function slots() {
 }
 
 function render() {
-  const tz = $('zone').value, now = Date.now(), all = slots();
+  const tz = $('zone').value, now = Date.now(), today = dayKey(now, PH);
+  const all = slots(Date.parse(today) - 2 * DAY, 11);
   const next = all.find(s => s.at > now && !done[s.id]);
   if (next) {
     const mins = Math.ceil((next.at - now) / 60000);
@@ -95,11 +99,16 @@ function render() {
     $('nextTime').textContent = time(next.at, PH);
     $('nextInfo').textContent = `${day(next.at, PH)}, in ${Math.floor(mins / 60)}h ${mins % 60}m. US viewers see ${fmt(next.at, tz, {weekday:'short'})} ${time(next.at, tz)}.`;
   }
-  const today = dayKey(now, PH), end = dayKey(now + 6 * 86400000, PH);
+  const month = $('month').value, end = dayKey(now + 6 * DAY, PH);
+  let shown = all.filter(s => dayKey(s.at, PH) >= today && dayKey(s.at, PH) <= end);
+  if (month) {
+    const [y, m] = month.split('-').map(Number);
+    shown = slots(Date.UTC(y, m - 1, 1) - 2 * DAY, new Date(Date.UTC(y, m, 0)).getUTCDate() + 3)
+      .filter(s => dayKey(s.at, PH).startsWith(month));
+  }
   let html = '', last = '';
-  for (const s of all) {
+  for (const s of shown) {
     const k = dayKey(s.at, PH);
-    if (k < today || k > end) continue;
     if (k !== last) { html += `<h2>${k === today ? 'Today, ' : ''}${day(s.at, PH)}</h2>`; last = k; }
     html += `<label class="row ${done[s.id] ? 'done' : s.at < now ? 'past' : ''}" style="--c:${s.color}">
       <b>${time(s.at, PH)}</b><div>${s.name}<small>US: ${fmt(s.at, tz, {weekday:'short'})} ${time(s.at, tz)}</small></div>
@@ -119,6 +128,13 @@ for (const name of ['All', ...Object.keys(PLATFORMS)]) {
   };
   $('filters').append(b, ' ');
 }
+// The 12 months starting with the current one
+const [Y, M] = dayKey(Date.now(), PH).split('-').map(Number);
+for (let i = 0; i < 12; i++) {
+  const d = new Date(Date.UTC(Y, M - 1 + i, 1));
+  $('month').add(new Option(fmt(d, 'UTC', {month:'long', year:'numeric'}), d.toISOString().slice(0, 7)));
+}
+$('month').onchange = render;
 $('zone').onchange = () => { save('zone', $('zone').value); render(); };
 $('list').onchange = e => {
   done[e.target.dataset.id] = e.target.checked;
