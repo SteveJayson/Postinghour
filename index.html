@@ -45,13 +45,13 @@ p.note{color:var(--mute);font-size:.9rem}
   </select>
 </div>
 <div id="list"></div>
-<p class="note">All large times are Philippine time. Daylight saving is handled automatically. These are starting points, so adjust them after checking your own analytics.</p>
+<p class="note">All large times are Philippine time. Daylight saving is handled automatically. Facebook weekday mornings were moved to US evenings so both coasts are awake; TikTok Sunday/Monday moved later for the same reason. These are starting points, so adjust them after checking your own analytics.</p>
 </main>
 <script>
 // Edit your schedule here. Hours are US local time (24h), ordered Sunday to Saturday.
 const PLATFORMS = {
-  TikTok:           {color:'#12b8b0', hours:[9,13,16,17,16,17,17]},
-  Facebook:         {color:'#2d6cdf', hours:[9,21,8,9,9,8,9]},
+  TikTok:           {color:'#12b8b0', hours:[12,16,16,17,16,17,17]},
+  Facebook:         {color:'#2d6cdf', hours:[13,21,20,20,20,19,13]},
   'YouTube Shorts': {color:'#e5383b', hours:[10,19,19,19,19,16,11]}
 };
 const PH = 'Asia/Manila', $ = id => document.getElementById(id);
